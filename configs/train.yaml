@@ -1,0 +1,6 @@
+seed: 42
+dataset: lucabasa/dutch-energy
+epochs: 120
+batch_size: 1024
+learning_rate: 0.001
+output_dir: artifacts

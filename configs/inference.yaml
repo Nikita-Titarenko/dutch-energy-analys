@@ -1,0 +1,4 @@
+model_path: artifacts/pytorch_energy_model.pt
+scaler_path: artifacts/scaler_stats.npz
+feature_columns_path: artifacts/feature_columns.json
+predictions_path: data/predictions/next_year_predictions.csv
