@@ -1,4 +1,3 @@
-import argparse
 from pathlib import Path
 from typing import Any
 
@@ -9,14 +8,21 @@ from energy_forecast.pipelines.train_catboost import run_training as run_catboos
 from energy_forecast.pipelines.train_mlp import run_training as run_mlp_training
 
 
-def load_config_from_yaml(is_inference: bool) -> dict[str, Any]:
-    config_path = Path("configs/inference.yaml" if is_inference else "configs/train.yaml")
+def load_config_from_yaml(config_path: Path) -> dict[str, Any]:
     if not config_path.exists():
         raise FileNotFoundError(f"Config file not found: {config_path}")
     loaded = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     if not isinstance(loaded, dict):
         raise ValueError(f"Config file must contain a mapping: {config_path}")
     return loaded
+
+
+def load_startup_config() -> dict[str, Any]:
+    startup_path = Path("configs/startup.yaml")
+    startup = load_config_from_yaml(startup_path)
+    if "inference" not in startup or "validate" not in startup:
+        raise ValueError("configs/startup.yaml must define 'inference' and 'validate'")
+    return startup
 
 
 def to_train_config(config_data: dict[str, Any]) -> TrainConfig:
@@ -31,8 +37,18 @@ def to_train_config(config_data: dict[str, Any]) -> TrainConfig:
         "epochs",
         "batch_size",
         "learning_rate",
+        "depth",
+        "l2_leaf_reg",
+        "loss_function",
         "output_dir",
-        "is_inference",
+        "inference",
+        "validate",
+        "target_column",
+        "key_columns",
+        "model_columns",
+        "numeric_columns",
+        "feature_numeric_columns",
+        "lag_training_required_columns",
     ]
     missing = [key for key in required_keys if key not in config_data]
     if missing:
@@ -46,13 +62,25 @@ def to_train_config(config_data: dict[str, Any]) -> TrainConfig:
         epochs=int(config_data["epochs"]),
         batch_size=int(config_data["batch_size"]),
         learning_rate=float(config_data["learning_rate"]),
+        depth=int(config_data["depth"]),
+        l2_leaf_reg=float(config_data["l2_leaf_reg"]),
+        loss_function=str(config_data["loss_function"]),
         output_dir=Path(config_data["output_dir"]),
-        is_inference=bool(config_data["is_inference"]),
+        inference=bool(config_data["inference"]),
+        validate=bool(config_data["validate"]),
+        target_column=str(config_data["target_column"]),
+        key_columns=[str(x) for x in config_data["key_columns"]],
+        model_columns=[str(x) for x in config_data["model_columns"]],
+        numeric_columns=[str(x) for x in config_data["numeric_columns"]],
+        feature_numeric_columns=[str(x) for x in config_data["feature_numeric_columns"]],
+        lag_training_required_columns=[str(x) for x in config_data["lag_training_required_columns"]],
     )
 
 
 def run_training(config: TrainConfig) -> None:
     model_type = config.model_type.lower()
+    if config.validate and model_type != "catboost":
+        raise ValueError("validate=true is supported only for model_type=catboost")
     if model_type == "mlp":
         run_mlp_training(config)
         return
@@ -62,41 +90,25 @@ def run_training(config: TrainConfig) -> None:
     raise ValueError(f"Unsupported model_type: {config.model_type}")
 
 
-def parse_args() -> TrainConfig:
-    parser = argparse.ArgumentParser(description="Forecast Netherlands energy consumption")
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--dataset-name", type=str)
-    parser.add_argument("--model-type", type=str, choices=["mlp", "catboost"])
-    parser.add_argument("--load-percent", type=float)
-    parser.add_argument("--epochs", type=int)
-    parser.add_argument("--batch-size", type=int)
-    parser.add_argument("--learning-rate", type=float)
-    parser.add_argument("--output-dir", type=Path)
-    parser.add_argument("--inference", action="store_true")
-    args = parser.parse_args()
+def load_runtime_config() -> TrainConfig:
+    startup = load_startup_config()
+    inference = bool(startup["inference"])
+    validate = bool(startup["validate"])
 
-    merged = load_config_from_yaml(args.inference)
-    merged["is_inference"] = args.inference
+    if validate:
+        inference = False
+        config_path = Path("configs/train.yaml")
+    else:
+        config_path = Path("configs/inference.yaml" if inference else "configs/train.yaml")
 
-    overrides = {
-        "seed": args.seed,
-        "dataset_name": args.dataset_name,
-        "model_type": args.model_type,
-        "load_percent": args.load_percent,
-        "epochs": args.epochs,
-        "batch_size": args.batch_size,
-        "learning_rate": args.learning_rate,
-        "output_dir": str(args.output_dir) if args.output_dir is not None else None,
-    }
-    for key, value in overrides.items():
-        if value is not None:
-            merged[key] = value
-
+    merged = load_config_from_yaml(config_path)
+    merged["inference"] = inference
+    merged["validate"] = validate
     return to_train_config(merged)
 
 
 def main() -> None:
-    run_training(parse_args())
+    run_training(load_runtime_config())
 
 
 if __name__ == "__main__":

@@ -1,21 +1,13 @@
 import pandas as pd
 
-from energy_forecast.constants import MODEL_COLUMNS
 
-
-def make_feature_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    frame = df[MODEL_COLUMNS].copy()
-    numeric_cols = [
-        "year",
-        "year_delta",
-        "lag1_annual_consume",
-        "lag1_smartmeter_perc",
-        "lag1_num_connections",
-        "lag1_delivery_perc",
-        "lag1_perc_of_active_connections",
-        "lag1_type_conn_perc",
-    ]
-    frame[numeric_cols] = frame[numeric_cols].apply(pd.to_numeric, errors="coerce")
+def make_feature_frame(
+    df: pd.DataFrame,
+    model_columns: list[str],
+    feature_numeric_columns: list[str],
+) -> tuple[pd.DataFrame, list[str]]:
+    frame = df[model_columns].copy()
+    frame[feature_numeric_columns] = frame[feature_numeric_columns].apply(pd.to_numeric, errors="coerce")
     frame = frame.dropna()
 
     encoded = pd.get_dummies(
@@ -26,8 +18,13 @@ def make_feature_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     return encoded, list(encoded.columns)
 
 
-def align_feature_frame(df: pd.DataFrame, feature_columns: list[str]) -> pd.DataFrame:
-    frame, _ = make_feature_frame(df)
+def align_feature_frame(
+    df: pd.DataFrame,
+    feature_columns: list[str],
+    model_columns: list[str],
+    feature_numeric_columns: list[str],
+) -> pd.DataFrame:
+    frame, _ = make_feature_frame(df, model_columns, feature_numeric_columns)
     for col in feature_columns:
         if col not in frame.columns:
             frame[col] = 0.0

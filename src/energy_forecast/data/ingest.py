@@ -4,8 +4,6 @@ from pathlib import Path
 import kagglehub
 import pandas as pd
 
-from energy_forecast.constants import KEY_COLUMNS
-
 
 REQUIRED_COLUMNS = {
     "net_manager",
@@ -48,6 +46,7 @@ def list_csv_files(root: Path) -> list[Path]:
 
 def load_dataset(
     dataset_name: str,
+    key_columns: list[str],
     sample_percent: float = 100.0,
     random_state: int = 42,
 ) -> pd.DataFrame:
@@ -82,9 +81,9 @@ def load_dataset(
     if sample_percent == 100:
         return full
 
-    unique_keys = full[KEY_COLUMNS].drop_duplicates(ignore_index=True)
+    unique_keys = full[key_columns].drop_duplicates(ignore_index=True)
     key_sample_size = max(1, int(len(unique_keys) * (sample_percent / 100)))
     sampled_keys = unique_keys.sample(n=key_sample_size, random_state=random_state)
 
-    sampled = full.merge(sampled_keys, on=KEY_COLUMNS, how="inner")
+    sampled = full.merge(sampled_keys, on=key_columns, how="inner")
     return sampled.reset_index(drop=True)

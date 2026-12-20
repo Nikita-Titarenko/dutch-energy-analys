@@ -5,7 +5,6 @@ import torch
 from sklearn.preprocessing import StandardScaler
 
 from energy_forecast.config import TrainConfig
-from energy_forecast.constants import KEY_COLUMNS, TARGET_COLUMN
 from energy_forecast.data import aggregate_zipcode_ranges, build_lagged_training_data, load_dataset
 from energy_forecast.features import align_feature_frame, make_feature_frame
 from energy_forecast.models import train_model
@@ -30,9 +29,19 @@ def run_training(config: TrainConfig) -> None:
     out.mkdir(parents=True, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    full = load_dataset(config.dataset_name, sample_percent=config.load_percent, random_state=config.seed)
-    aggregated = aggregate_zipcode_ranges(full)
-    training_df = build_lagged_training_data(aggregated)
+    full = load_dataset(
+        config.dataset_name,
+        key_columns=config.key_columns,
+        sample_percent=config.load_percent,
+        random_state=config.seed,
+    )
+    aggregated = aggregate_zipcode_ranges(full, key_columns=config.key_columns, numeric_columns=config.numeric_columns)
+    training_df = build_lagged_training_data(
+        aggregated,
+        key_columns=config.key_columns,
+        target_column=config.target_column,
+        lag_training_required_columns=config.lag_training_required_columns,
+    )
     if training_df.empty:
         raise RuntimeError("Training set is empty after lag construction")
 
@@ -42,15 +51,20 @@ def run_training(config: TrainConfig) -> None:
     if train_part.empty or test_part.empty:
         raise RuntimeError("Could not build time-based train/test split")
 
-    if config.is_inference:
+    if config.inference:
         feature_columns = json.loads((out / "feature_columns_mlp.json").read_text(encoding="utf-8"))
         stats = np.load(out / "scaler_stats_mlp.npz")
         x_scaler = build_scaler(stats["mean"], stats["scale"])
         delta_mean = float(stats["delta_mean"])
         delta_scale = float(stats["delta_scale"])
 
-        x_test_df = align_feature_frame(test_part, feature_columns)
-        y_test = test_part.loc[x_test_df.index, TARGET_COLUMN].to_numpy(dtype=np.float32)
+        x_test_df = align_feature_frame(
+            test_part,
+            feature_columns,
+            config.model_columns,
+            config.feature_numeric_columns,
+        )
+        y_test = test_part.loc[x_test_df.index, config.target_column].to_numpy(dtype=np.float32)
         lag1_test = test_part.loc[x_test_df.index, "lag1_annual_consume"].to_numpy(dtype=np.float32)
         x_test = x_scaler.transform(x_test_df.to_numpy(dtype=np.float32))
 
@@ -65,16 +79,30 @@ def run_training(config: TrainConfig) -> None:
         if fit_part.empty or val_part.empty:
             raise RuntimeError("Not enough years for a time-based validation split")
 
-        x_train_df, feature_columns = make_feature_frame(fit_part)
-        y_train = fit_part.loc[x_train_df.index, TARGET_COLUMN].to_numpy(dtype=np.float32)
+        x_train_df, feature_columns = make_feature_frame(
+            fit_part,
+            config.model_columns,
+            config.feature_numeric_columns,
+        )
+        y_train = fit_part.loc[x_train_df.index, config.target_column].to_numpy(dtype=np.float32)
         lag1_train = fit_part.loc[x_train_df.index, "lag1_annual_consume"].to_numpy(dtype=np.float32)
 
-        x_val_df = align_feature_frame(val_part, feature_columns)
-        y_val = val_part.loc[x_val_df.index, TARGET_COLUMN].to_numpy(dtype=np.float32)
+        x_val_df = align_feature_frame(
+            val_part,
+            feature_columns,
+            config.model_columns,
+            config.feature_numeric_columns,
+        )
+        y_val = val_part.loc[x_val_df.index, config.target_column].to_numpy(dtype=np.float32)
         lag1_val = val_part.loc[x_val_df.index, "lag1_annual_consume"].to_numpy(dtype=np.float32)
 
-        x_test_df = align_feature_frame(test_part, feature_columns)
-        y_test = test_part.loc[x_test_df.index, TARGET_COLUMN].to_numpy(dtype=np.float32)
+        x_test_df = align_feature_frame(
+            test_part,
+            feature_columns,
+            config.model_columns,
+            config.feature_numeric_columns,
+        )
+        y_test = test_part.loc[x_test_df.index, config.target_column].to_numpy(dtype=np.float32)
         lag1_test = test_part.loc[x_test_df.index, "lag1_annual_consume"].to_numpy(dtype=np.float32)
 
         x_scaler = StandardScaler()
@@ -111,13 +139,13 @@ def run_training(config: TrainConfig) -> None:
     baseline_metrics = evaluate_predictions(y_test, baseline_preds)
     baseline_metrics.update(test_year=max_year, test_rows=int(len(x_test_df)))
 
-    test_predictions = test_part.loc[x_test_df.index, [*KEY_COLUMNS, "year", TARGET_COLUMN]].copy()
-    test_predictions = test_predictions.rename(columns={TARGET_COLUMN: "actual_annual_consume"})
+    test_predictions = test_part.loc[x_test_df.index, [*config.key_columns, "year", config.target_column]].copy()
+    test_predictions = test_predictions.rename(columns={config.target_column: "actual_annual_consume"})
     test_predictions["predicted_annual_consume"] = test_preds
     test_predictions["baseline_annual_consume"] = baseline_preds
     test_predictions.to_csv(out / "test_predictions.csv", index=False)
 
-    if not config.is_inference:
+    if not config.inference:
         (out / "metrics.json").write_text(json.dumps({"model": metrics, "baseline": baseline_metrics}, indent=2), encoding="utf-8")
         torch.save(model.state_dict(), out / "pytorch_energy_model.pt")
         np.savez(out / "scaler_stats_mlp.npz", mean=x_scaler.mean_, scale=x_scaler.scale_, delta_mean=delta_mean, delta_scale=delta_scale)

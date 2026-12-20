@@ -1,9 +1,67 @@
 seed: 42
 dataset_name: lucabasa/dutch-energy
 model_type: mlp
-load_percent: 4.0
+load_percent: 10.0
 epochs: 120
 batch_size: 1024
 learning_rate: 0.001
+depth: 6
+l2_leaf_reg: 3
+loss_function: RMSE
 output_dir: artifacts
-is_inference: true
+target_column: annual_consume
+key_columns:
+  - energy_type
+  - net_manager
+  - purchase_area
+  - zipcode_from
+  - zipcode_to
+  - type_of_connection
+model_columns:
+  - energy_type
+  - net_manager
+  - purchase_area
+  - type_of_connection
+  - year
+  - year_delta
+  - lag1_annual_consume
+  - lag2_annual_consume
+  - lag3_annual_consume
+  - lag1_minus_lag2_annual_consume
+  - lag123_mean_annual_consume
+  - lag1_smartmeter_perc
+  - lag1_num_connections
+  - lag1_delivery_perc
+  - lag1_perc_of_active_connections
+  - lag1_type_conn_perc
+numeric_columns:
+  - num_connections
+  - delivery_perc
+  - perc_of_active_connections
+  - type_conn_perc
+  - annual_consume
+  - smartmeter_perc
+feature_numeric_columns:
+  - year
+  - year_delta
+  - lag1_annual_consume
+  - lag2_annual_consume
+  - lag3_annual_consume
+  - lag1_minus_lag2_annual_consume
+  - lag123_mean_annual_consume
+  - lag1_smartmeter_perc
+  - lag1_num_connections
+  - lag1_delivery_perc
+  - lag1_perc_of_active_connections
+  - lag1_type_conn_perc
+lag_training_required_columns:
+  - lag1_annual_consume
+  - lag2_annual_consume
+  - lag3_annual_consume
+  - lag1_minus_lag2_annual_consume
+  - lag123_mean_annual_consume
+  - lag1_smartmeter_perc
+  - lag1_num_connections
+  - year_delta
+  - year_delta_lag2
+  - year_delta_lag3

@@ -1,8 +1,6 @@
 import numpy as np
 import pandas as pd
 
-from energy_forecast.constants import KEY_COLUMNS, NUMERIC_COLUMNS, TARGET_COLUMN
-
 
 def to_numeric(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     frame = df.copy()
@@ -11,8 +9,8 @@ def to_numeric(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     return frame
 
 
-def aggregate_zipcode_ranges(df: pd.DataFrame) -> pd.DataFrame:
-    frame = to_numeric(df, NUMERIC_COLUMNS)
+def aggregate_zipcode_ranges(df: pd.DataFrame, key_columns: list[str], numeric_columns: list[str]) -> pd.DataFrame:
+    frame = to_numeric(df, numeric_columns)
     frame = frame.dropna(subset=["year", "annual_consume", "num_connections"])
     frame = frame[frame["num_connections"] > 0]
 
@@ -29,7 +27,7 @@ def aggregate_zipcode_ranges(df: pd.DataFrame) -> pd.DataFrame:
         frame[col] = frame[col] * w
 
     grouped = (
-        frame.groupby([*KEY_COLUMNS, "year"], dropna=False, sort=False, observed=True)
+        frame.groupby([*key_columns, "year"], dropna=False, sort=False, observed=True)
         [["num_connections", *WEIGHTED_COLUMNS]]
         .sum()
     )
@@ -42,9 +40,14 @@ def aggregate_zipcode_ranges(df: pd.DataFrame) -> pd.DataFrame:
     return grouped
 
 
-def build_lagged_training_data(aggregated: pd.DataFrame) -> pd.DataFrame:
+def build_lagged_training_data(
+    aggregated: pd.DataFrame,
+    key_columns: list[str],
+    target_column: str,
+    lag_training_required_columns: list[str],
+) -> pd.DataFrame:
     frame = aggregated.copy()
-    frame["_key"] = frame.groupby(KEY_COLUMNS, dropna=False, sort=False, observed=True).ngroup()
+    frame["_key"] = frame.groupby(key_columns, dropna=False, sort=False, observed=True).ngroup()
     frame = frame.sort_values(["_key", "year"], ignore_index=True)
 
     g = frame.groupby("_key", sort=False)
@@ -72,21 +75,10 @@ def build_lagged_training_data(aggregated: pd.DataFrame) -> pd.DataFrame:
     frame["year_delta_lag2"] = frame["year"] - g["year"].shift(2)
     frame["year_delta_lag3"] = frame["year"] - g["year"].shift(3)
 
-    training = frame.dropna(
-        subset=[
-            "lag1_annual_consume",
-            "lag2_annual_consume",
-            "lag3_annual_consume",
-            "lag1_minus_lag2_annual_consume",
-            "lag123_mean_annual_consume",
-            "lag1_smartmeter_perc",
-            "lag1_num_connections",
-            "year_delta",
-            "year_delta_lag2",
-            "year_delta_lag3",
-            TARGET_COLUMN,
-        ]
-    )
+    subset = list(lag_training_required_columns)
+    if target_column not in subset:
+        subset.append(target_column)
+    training = frame.dropna(subset=subset)
     training = training[
         (training["year_delta"] == 1)
         & (training["year_delta_lag2"] == 2)
