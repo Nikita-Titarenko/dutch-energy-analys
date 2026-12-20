@@ -1,4 +1,9 @@
-model_path: artifacts/pytorch_energy_model.pt
-scaler_path: artifacts/scaler_stats.npz
-feature_columns_path: artifacts/feature_columns.json
-predictions_path: data/predictions/next_year_predictions.csv
+seed: 42
+dataset_name: lucabasa/dutch-energy
+model_type: mlp
+load_percent: 4.0
+epochs: 120
+batch_size: 1024
+learning_rate: 0.001
+output_dir: artifacts
+is_inference: true

@@ -1,6 +1,4 @@
-import argparse
 import json
-from pathlib import Path
 
 import numpy as np
 
@@ -105,32 +103,3 @@ def run_training(config: TrainConfig) -> None:
     print(json.dumps(baseline_metrics, indent=2))
     print("model_metrics")
     print(json.dumps(metrics, indent=2))
-
-
-def parse_args() -> TrainConfig:
-    parser = argparse.ArgumentParser(description="Forecast Netherlands energy consumption with CatBoost")
-    parser.add_argument("--load-percent", type=float, default=4.0)
-    parser.add_argument("--epochs", type=int, default=200)
-    parser.add_argument("--batch-size", type=int, default=1024)
-    parser.add_argument("--learning-rate", type=float, default=0.05)
-    parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
-    parser.add_argument("--inference", action="store_true")
-    args = parser.parse_args()
-
-    return TrainConfig(
-        load_percent=args.load_percent,
-        epochs=args.epochs,
-        batch_size=args.batch_size,
-        learning_rate=args.learning_rate,
-        output_dir=args.output_dir,
-        is_inference=args.inference,
-        model_type="catboost",
-    )
-
-
-def main() -> None:
-    run_training(parse_args())
-
-
-if __name__ == "__main__":
-    main()
