@@ -6,6 +6,7 @@ from pathlib import Path
 class TrainConfig:
     seed: int = 42
     dataset_name: str = "lucabasa/dutch-energy"
+    model_type: str = "mlp"
     load_percent: float = 4.0
     epochs: int = 120
     batch_size: int = 1024

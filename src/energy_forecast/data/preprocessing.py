@@ -61,16 +61,35 @@ def build_lagged_training_data(aggregated: pd.DataFrame) -> pd.DataFrame:
     for col in lag_columns:
         frame[f"lag1_{col}"] = g[col].shift(1)
 
+    frame["lag2_annual_consume"] = g["annual_consume"].shift(2)
+    frame["lag3_annual_consume"] = g["annual_consume"].shift(3)
+    frame["lag1_minus_lag2_annual_consume"] = frame["lag1_annual_consume"] - frame["lag2_annual_consume"]
+    frame["lag123_mean_annual_consume"] = (
+        frame["lag1_annual_consume"] + frame["lag2_annual_consume"] + frame["lag3_annual_consume"]
+    ) / 3.0
+
     frame["year_delta"] = frame["year"] - g["year"].shift(1)
+    frame["year_delta_lag2"] = frame["year"] - g["year"].shift(2)
+    frame["year_delta_lag3"] = frame["year"] - g["year"].shift(3)
 
     training = frame.dropna(
         subset=[
             "lag1_annual_consume",
+            "lag2_annual_consume",
+            "lag3_annual_consume",
+            "lag1_minus_lag2_annual_consume",
+            "lag123_mean_annual_consume",
             "lag1_smartmeter_perc",
             "lag1_num_connections",
             "year_delta",
+            "year_delta_lag2",
+            "year_delta_lag3",
             TARGET_COLUMN,
         ]
     )
-    training = training[training["year_delta"] == 1].drop(columns="_key")
+    training = training[
+        (training["year_delta"] == 1)
+        & (training["year_delta_lag2"] == 2)
+        & (training["year_delta_lag3"] == 3)
+    ].drop(columns=["_key", "year_delta_lag2", "year_delta_lag3"])
     return training
